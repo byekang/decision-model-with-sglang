@@ -63,6 +63,14 @@ su ec2-user -c "cd $WORK && export PATH=$WORK/venvs/sglang/bin:\$PATH && HF_HOME
 for i in $(seq 1 120); do curl -sf http://localhost:8001/health >/dev/null && break; sleep 10; done
 if curl -sf http://localhost:8001/health >/dev/null; then
   echo ONSTART_SGLANG_OK
+  # warm up the generation path: the first chat/completions call after boot
+  # triggers sampling/CUDA-graph JIT (~90s on A10G). Absorb it here so the
+  # participant's first free-form generation (notebook 09) is not hit.
+  curl -s -m 300 -X POST http://localhost:8001/v1/chat/completions \
+    -H 'Content-Type: application/json' \
+    -d '{"model":"Qwen/Qwen3-VL-8B-Instruct","max_tokens":16,"chat_template_kwargs":{"enable_thinking":false},"messages":[{"role":"user","content":"warm-up"}]}' \
+    >/dev/null || true
+  echo ONSTART_WARMUP_DONE
   signal_cfn SUCCESS "sglang healthy"
 else
   echo ONSTART_SGLANG_FAIL
