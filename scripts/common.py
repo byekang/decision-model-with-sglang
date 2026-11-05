@@ -38,6 +38,11 @@ PRICING = {
         "c7i.2xlarge": 0.3570,    # CPU-only floor scenario
         "p5.48xlarge": 98.32,     # 8x H100 (upper-bound scenario, per-GPU = /8)
     },
+    # SageMaker notebook-instance on-demand hourly, us-east-1
+    # (workshop stack hosts SGLang on the notebook's own GPU)
+    "sagemaker": {
+        "ml.g5.2xlarge": 1.515,   # 1x A10G 24GB
+    },
 }
 
 BEDROCK_MODEL_IDS = {

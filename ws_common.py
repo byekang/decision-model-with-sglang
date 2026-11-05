@@ -68,6 +68,7 @@ from common import BEDROCK_MODEL_IDS, PRICING                      # noqa: E402
 from agent.bedrock_llm import BedrockLLM                           # noqa: E402
 from agent.decisions import HaikuDecision, SGLangDecision          # noqa: E402
 from agent.graph_v2 import build_graph_v2                          # noqa: E402
+from agent.sglang_llm import SGLangLLM                             # noqa: E402
 
 SGLANG_MODEL = "Qwen/Qwen3-VL-8B-Instruct"
 NO_INFO = "지금 알려드릴 수 있는 정보는 그게 전부예요."
@@ -185,7 +186,8 @@ NODE_DESC = _NODE_DESC[LANG]
 _UI = {
     "ko": {
         "customer": "고객", "agent": "상담 agent",
-        "decide": "판정", "gen": "생성(Sonnet 4.5)", "tool": "tool 실행",
+        "decide": "판정", "gen": "생성(Sonnet 4.5)", "gen_prefix": "생성",
+        "tool": "tool 실행",
         "auto": "tool 자동 선택(남은 후보 1개)",
         "summary": "요약(첫 줄)", "final": "--- 최종 응답 ---",
         "totals": ">>> [{arm}] 결정 {n}회 합계 {dec:,.0f}ms | 생성 {llm:,.0f}ms | e2e {e2e:,.0f}ms",
@@ -200,7 +202,8 @@ _UI = {
     },
     "en": {
         "customer": "customer", "agent": "support agent",
-        "decide": "decision", "gen": "generate (Sonnet 4.5)", "tool": "tool run",
+        "decide": "decision", "gen": "generate (Sonnet 4.5)",
+        "gen_prefix": "generate", "tool": "tool run",
         "auto": "tool auto-selected (single remaining option)",
         "summary": "summary (first line)", "final": "--- final reply ---",
         "totals": ">>> [{arm}] {n} decisions, total {dec:,.0f}ms | generation {llm:,.0f}ms | e2e {e2e:,.0f}ms",
@@ -234,6 +237,13 @@ def make_graphs():
     }, client
 
 
+def make_selfhosted_graph():
+    """notebook 09: 결정(systemone)과 생성(chat/completions)을 모두 같은 SGLang
+    서버의 Qwen으로 수행하는 fully self-hosted arm."""
+    return build_graph_v2(SGLangDecision(model=SGLANG_MODEL),
+                          SGLangLLM(model=SGLANG_MODEL))
+
+
 def _print_event(ev):
     kind = ev["kind"]
     if kind == "decision":
@@ -241,7 +251,8 @@ def _print_event(ev):
         print(f"      {UI['decide']}[{ev.get('decision','?').upper()}] -> {ev['label']}"
               f"   ({ev['latency_ms']:,.0f}ms{conf})")
     elif kind == "llm":
-        print(f"      {UI['gen']}   ({ev['latency_ms']:,.0f}ms)")
+        backend = ev.get("backend") or "Sonnet 4.5"
+        print(f"      {UI['gen_prefix']}({backend})   ({ev['latency_ms']:,.0f}ms)")
     elif kind == "tool":
         print(f"      {UI['tool']}: {ev['node'].replace('tool:', '')}"
               f"   ({ev['latency_ms']:,.1f}ms)")
@@ -609,3 +620,155 @@ def compare_image(img: Path, title: str, q: str, labels, haiku_fn, reps=3):
               f"  (reps={reps}: {', '.join(f'{m:,.0f}' for _, m in runs)}ms)")
         out[name] = {"label": runs[0][0], "p50_ms": p50}
     return out
+
+
+# ---------------------------------------------------------- notebooks 09/10 --
+# 생성 데모용 상담원 persona (notebook 09/10의 자유 텍스트 생성 호출)
+_GEN_SYSTEM = {
+    "ko": ("너는 은행 고객센터의 상담 agent다. 고객의 질문에 정확하고 간결하게 "
+           "한국어로 답하라. 모르는 내용은 추측하지 말고 확인이 필요하다고 안내하라."),
+    "en": ("You are a banking customer-support agent. Answer the customer's "
+           "question accurately and concisely in English. If you are unsure, say "
+           "the matter needs verification instead of guessing."),
+}
+GEN_SYSTEM = _GEN_SYSTEM[LANG]
+
+# notebook 10: 난이도 라우터 — /v1/systemone 2-choice decision
+# 주의: choices 순서는 ["complex", "simple"] — decision_id "route"는 FALLBACKS에
+# 없으므로 라우터 오류 시 choices[0]=complex(→Sonnet)로 안전하게 폴백된다.
+ROUTER_CHOICES = ["complex", "simple"]
+_ROUTER_QUESTION = {
+    "ko": ("다음 은행 고객 문의의 난이도를 분류하라. "
+           "simple = 한두 문장으로 답할 수 있는 단일 사실·절차 안내"
+           "(운영시간, 메뉴 위치, 단순 신고/변경 방법 등). "
+           "complex = 여러 단계의 추론이나 여러 항목의 비교, 규정·세금·수수료 해석, "
+           "고객 상황에 따른 판단이 필요한 문의."),
+    "en": ("Classify the difficulty of this banking customer inquiry. "
+           "simple = a single fact or procedure that can be answered in one or two "
+           "sentences (business hours, where a menu is, how to report/change one "
+           "thing). complex = requires multi-step reasoning, comparing options, "
+           "interpreting policy/tax/fee rules, or judgment about the customer's "
+           "specific situation."),
+}
+ROUTER_QUESTION = _ROUTER_QUESTION[LANG]
+
+# notebook 10: 난이도 혼합 10문항 (gold = 출제 의도 — simple 5 / complex 5)
+ROUTING_QUESTIONS = [
+    {"q": "고객센터 운영 시간이 어떻게 되나요?", "gold": "simple"},
+    {"q": "체크카드 비밀번호는 앱 어디에서 변경할 수 있나요?", "gold": "simple"},
+    {"q": "카드를 분실했는데 분실 신고는 어떻게 하나요?", "gold": "simple"},
+    {"q": "해외 ATM에서도 출금이 가능한가요?", "gold": "simple"},
+    {"q": "계좌 잔액 증명서는 어디서 발급받나요?", "gold": "simple"},
+    {"q": ("급여계좌를 A은행에서 B은행으로 옮기면서 자동이체 7건과 카드 결제계좌를 "
+           "함께 이전하려고 합니다. 연체나 불이익 없이 진행하는 순서를 알려주세요."),
+     "gold": "complex"},
+    {"q": ("해외 송금이 중개은행 수수료로 일부 차감되어 도착했습니다. 수수료 부담 "
+           "방식(OUR/SHA/BEN)의 차이와 차감분 환불 가능 여부를 설명해 주세요."),
+     "gold": "complex"},
+    {"q": ("USD 5,000 환전 기준으로 환율 우대 80%와 송금 수수료 면제 중 어느 쪽이 "
+           "유리한지 계산 과정을 포함해 비교해 주세요."), "gold": "complex"},
+    {"q": ("연 매출 3억원 개인사업자입니다. 사업자 대출과 개인 신용대출을 함께 "
+           "이용할 때 DSR 규제가 각각 어떻게 적용되는지 설명해 주세요."),
+     "gold": "complex"},
+    {"q": ("미성년 자녀 명의 계좌로 매달 50만원씩 이체해 주려고 합니다. 증여세 "
+           "신고 기준 금액과 신고 절차를 알려주세요."), "gold": "complex"},
+]
+
+ROUTING_QUESTIONS_EN = [
+    {"q": "What are your customer-service hours?", "gold": "simple"},
+    {"q": "Where in the app can I change my debit-card PIN?", "gold": "simple"},
+    {"q": "I lost my card. How do I report it lost?", "gold": "simple"},
+    {"q": "Can I withdraw cash from ATMs abroad?", "gold": "simple"},
+    {"q": "Where can I get a balance certificate issued?", "gold": "simple"},
+    {"q": ("I am moving my salary account from Bank A to Bank B and need to move "
+           "7 autopay registrations and my card billing account with it. What "
+           "order should I do this in to avoid missed payments or penalties?"),
+     "gold": "complex"},
+    {"q": ("My overseas transfer arrived short because of intermediary bank fees. "
+           "Explain the difference between OUR/SHA/BEN fee options and whether "
+           "the deducted amount can be refunded."), "gold": "complex"},
+    {"q": ("For exchanging USD 5,000, which is better: an 80% FX-rate discount or "
+           "a transfer-fee waiver? Compare them with the calculation."),
+     "gold": "complex"},
+    {"q": ("I am a sole proprietor with USD 250k annual revenue. How do "
+           "debt-service-ratio rules apply when I hold both a business loan and "
+           "a personal credit loan?"), "gold": "complex"},
+    {"q": ("I want to transfer USD 400 every month into my minor child's account. "
+           "What is the gift-tax reporting threshold and the filing procedure?"),
+     "gold": "complex"},
+]
+
+
+def routing_questions(lang=None):
+    return ROUTING_QUESTIONS_EN if (lang or LANG) == "en" else ROUTING_QUESTIONS
+
+
+def routing_cost_report(baseline, routed, req_per_day=10_000):
+    """notebook 10: 전부-Sonnet baseline vs 난이도 라우팅 arm의 비용 비교표 출력.
+
+    baseline/routed: {"backend", "cost_usd", "input_tokens", "output_tokens"} dict
+    목록 (routed의 self-hosted 행은 cost_usd=0 — 한계 토큰 비용 기준).
+    월 환산(req_per_day x 30일)과 GPU 고정비(ml.g5.2xlarge)를 포함한 정직한
+    손익분기도 함께 표시한다. 계산 결과 dict를 반환."""
+    from IPython.display import Markdown, display
+    gpu_hourly = PRICING.get("sagemaker", {}).get("ml.g5.2xlarge", 1.515)
+    gpu_month = gpu_hourly * 24 * 30
+    n = len(baseline)
+    def tot(rows, key):
+        return sum(r[key] for r in rows)
+    b_cost, r_cost = tot(baseline, "cost_usd"), tot(routed, "cost_usd")
+    b_sonnet = sum(1 for r in baseline if r["backend"] != "qwen")
+    r_sonnet = sum(1 for r in routed if r["backend"] != "qwen")
+    save_pct = (1 - r_cost / b_cost) * 100 if b_cost else 0.0
+    b_month = b_cost / n * req_per_day * 30
+    r_month = r_cost / n * req_per_day * 30
+    save_per_q = (b_cost - r_cost) / n
+    breakeven = gpu_month / (save_per_q * 30) if save_per_q > 0 else float("inf")
+    if LANG == "en":
+        md = [
+            "| metric | all-Sonnet baseline | difficulty-routed |",
+            "|---|---:|---:|",
+            f"| questions | {n} | {len(routed)} |",
+            f"| Sonnet calls | {b_sonnet} | {r_sonnet} |",
+            f"| Bedrock tokens (in/out) | {tot(baseline,'input_tokens'):,}/"
+            f"{tot(baseline,'output_tokens'):,} | {tot(routed,'input_tokens'):,}/"
+            f"{tot(routed,'output_tokens'):,} |",
+            f"| Bedrock token cost ({n} questions) | ${b_cost:.4f} | ${r_cost:.4f} |",
+            f"| monthly token cost ({req_per_day:,} req/day) "
+            f"| ${b_month:,.0f} | ${r_month:,.0f} |",
+            "",
+            f"**Token-cost savings: {save_pct:,.1f}%** "
+            f"(${b_month - r_month:,.0f}/month at {req_per_day:,} req/day)",
+            "",
+            f"Honest accounting: the self-hosted GPU (ml.g5.2xlarge, "
+            f"~${gpu_hourly}/h) is a fixed ~${gpu_month:,.0f}/month. In this "
+            f"architecture it is already paid for by the decision layer, so "
+            f"routing is pure upside. Counted on its own, routing breaks even "
+            f"at ~{breakeven:,.0f} req/day.",
+        ]
+    else:
+        md = [
+            "| 항목 | 전부 Sonnet (baseline) | 난이도 라우팅 |",
+            "|---|---:|---:|",
+            f"| 질문 수 | {n} | {len(routed)} |",
+            f"| Sonnet 호출 수 | {b_sonnet} | {r_sonnet} |",
+            f"| Bedrock 토큰 (입력/출력) | {tot(baseline,'input_tokens'):,}/"
+            f"{tot(baseline,'output_tokens'):,} | {tot(routed,'input_tokens'):,}/"
+            f"{tot(routed,'output_tokens'):,} |",
+            f"| Bedrock 토큰 비용 ({n}문항) | ${b_cost:.4f} | ${r_cost:.4f} |",
+            f"| 월 환산 토큰 비용 (하루 {req_per_day:,}건 기준) "
+            f"| ${b_month:,.0f} | ${r_month:,.0f} |",
+            "",
+            f"**토큰 비용 절감률: {save_pct:,.1f}%** "
+            f"(하루 {req_per_day:,}건 기준 월 ${b_month - r_month:,.0f} 절감)",
+            "",
+            f"정직한 비용 계산: self-hosted GPU(ml.g5.2xlarge, 약 ${gpu_hourly}/시간)는 "
+            f"월 약 ${gpu_month:,.0f}의 고정비입니다. 이 아키텍처에서는 decision "
+            f"layer가 이미 그 비용을 지불하고 있으므로 라우팅 절감분은 순이익입니다. "
+            f"라우팅 단독으로 계산하면 하루 약 {breakeven:,.0f}건에서 손익분기를 "
+            f"넘습니다.",
+        ]
+    display(Markdown("\n".join(md)))
+    return {"baseline_cost": b_cost, "routed_cost": r_cost, "save_pct": save_pct,
+            "baseline_month": b_month, "routed_month": r_month,
+            "gpu_month": gpu_month, "breakeven_req_per_day": breakeven}

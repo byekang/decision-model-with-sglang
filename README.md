@@ -16,10 +16,12 @@
 | `40_other_deciders/` | `[EN]_06_bedrock_intelligent_routing` / `[KR]_06...` | Bedrock Intelligent Prompt Routing (Nova live lab, custom router, $1/1,000 req) |
 | | `[EN]_07_strands_decider` / `[KR]_07...` | Strands team's dedicated 2B decision model (:8002, same `/v1/systemone` wire format) |
 | | `[EN]_08_laya` / `[KR]_08...` | Laya — open-source multilingual System 1 engine (322M), native `Router` + 20-line adapter |
+| `50_serving_and_cost/` | `[EN]_09_unified_serving` / `[KR]_09...` | One SGLang server, two reasoning modes: free-form generation (`/v1/chat/completions`) + decisions (`/v1/systemone`); hybrid vs fully self-hosted arm / 한 서버로 일반 생성 + 판단, hybrid vs fully self-hosted 비교 |
+| | `[EN]_10_cost_routing` / `[KR]_10...` | Difficulty routing: decision layer routes simple questions to self-hosted Qwen, complex to Sonnet — measured token-cost savings / 난이도 라우팅으로 frontier 토큰 비용 절감 실측 |
 
 Scenario notebooks follow the same shape: show the scenario's path on the full graph -> run with Haiku (STEP-by-STEP output) -> run with SGLang -> markdown comparison table. / 시나리오 노트북 공통 구성: 전체 그래프에서 경로 표시 -> Haiku 실행 -> SGLang 실행 -> 비교표.
 
-> Perspective: the **decision layer** (SGLang in these labs) *removes* the decision LLM call; **Intelligent Prompt Routing** picks *which model* a generation call goes to — complements, not substitutes. / **decision layer**는 판단용 LLM 호출 자체를 제거하고, **IPR**은 생성 호출의 모델을 골라줍니다 — 대체재가 아니라 보완재.
+> Perspective: the **decision layer** (SGLang in these labs) *removes* the decision LLM call; **Intelligent Prompt Routing** picks *which model* a generation call goes to — complements, not substitutes. / **decision layer**는 판단용 LLM 호출 자체를 제거하고, **IPR**은 생성 호출의 모델을 골라줍니다 — 대체재가 아니라 보완재. Notebook 10 shows the decision layer can also *route* generation traffic between self-hosted and frontier models. / notebook 10은 decision layer가 self-hosted와 frontier 모델 간 생성 트래픽 라우팅까지 담당할 수 있음을 보여줍니다.
 
 ## Measured results / 핵심 실측
 
