@@ -703,6 +703,357 @@ def routing_questions(lang=None):
     return ROUTING_QUESTIONS_EN if (lang or LANG) == "en" else ROUTING_QUESTIONS
 
 
+# ------------------------------------------------------------- notebook 11 --
+# 미니 RAG 지식 베이스 (합성 KB한빛 FAQ 12건) — 모든 수치·절차는 가상입니다.
+# Mini RAG knowledge base (12 synthetic KB-Hanbit FAQ passages) — all fictional.
+_RAG_PASSAGES = {
+    "ko": [
+        {"id": "fx_fee", "title": "해외송금 수수료 부담 방식",
+         "text": ("해외송금 수수료 부담 방식은 OUR/SHA/BEN 세 가지입니다. OUR는 "
+                  "송금인이 전액 부담(전신료 외 중개은행 수수료 USD 25 선납), SHA는 "
+                  "송금인과 수취인이 분담, BEN은 수취인이 전액 부담합니다. 수취인이 "
+                  "금액을 온전히 받아야 하면 OUR를 선택하세요.")},
+        {"id": "fx_rate", "title": "환전 환율 우대",
+         "text": ("모바일 앱 환전은 USD·EUR·JPY 기준 환율 우대 최대 80%가 적용됩니다. "
+                  "영업점 창구 환전은 최대 50%입니다. 우대율은 고객 등급과 환전 금액에 "
+                  "따라 달라지며, 앱의 환전 신청 화면에서 적용 우대율을 미리 확인할 수 "
+                  "있습니다.")},
+        {"id": "card_lost", "title": "카드 분실 신고",
+         "text": ("카드 분실 시 앱의 '카드 > 분실신고' 메뉴 또는 24시간 콜센터 "
+                  "1588-0000으로 신고하세요. 신고 즉시 카드가 정지되며, 재발급 신청 시 "
+                  "수수료 2,000원이 부과됩니다. 신고 전 발생한 부정 사용액은 신고일로부터 "
+                  "60일 이내 보상 신청할 수 있습니다.")},
+        {"id": "card_reissue", "title": "체크카드 재발급 배송",
+         "text": ("체크카드 재발급은 앱에서 신청하면 영업일 기준 3～5일 내 등기우편으로 "
+                  "배송됩니다. 실물 카드 수령 전에도 모바일카드를 발급받아 온라인 결제와 "
+                  "간편결제에 바로 사용할 수 있습니다.")},
+        {"id": "atm_abroad", "title": "해외 ATM 출금 한도와 수수료",
+         "text": ("해외 ATM 출금은 1회 USD 400, 1일 USD 1,000까지 가능합니다. 건당 "
+                  "수수료 USD 3와 국제 네트워크 수수료(출금액의 1%)가 부과됩니다. 일부 "
+                  "국가에서는 현지 ATM 운영사가 별도 수수료를 추가로 청구할 수 있습니다.")},
+        {"id": "transfer_limit", "title": "이체 한도 변경",
+         "text": ("모바일 이체 한도는 기본 1일 5,000만원, 1회 1,000만원입니다. 한도 "
+                  "상향은 영업점 방문 또는 앱의 영상통화 본인확인으로 신청할 수 있으며, "
+                  "영상통화 상향은 1일 최대 1억원까지 가능합니다.")},
+        {"id": "balance_cert", "title": "잔액증명서 발급",
+         "text": ("잔액증명서는 앱의 '증명서 발급' 메뉴에서 PDF로 즉시 발급되며 "
+                  "수수료는 무료입니다. 영업점 창구 발급은 통당 2,000원입니다. 증명서는 "
+                  "발급일 당일 0시 기준 잔액으로 작성되며, 발급 당일에는 해당 계좌의 "
+                  "출금이 제한됩니다.")},
+        {"id": "autopay_move", "title": "자동이체 일괄 이전",
+         "text": ("계좌이동서비스를 이용하면 타행 자동이체를 새 계좌로 일괄 이전할 수 "
+                  "있습니다. 신청 후 5영업일 이내에 완료되며, 이전 처리 중 출금이 "
+                  "실패한 건은 다음 영업일에 1회 자동 재출금됩니다.")},
+        {"id": "dormant", "title": "휴면계좌(장기 미사용) 해제",
+         "text": ("1년 이상 입출금 거래가 없는 계좌는 전자금융 거래가 제한됩니다. "
+                  "앱에서 본인확인(신분증 촬영 + 안면인증)을 완료하면 즉시 해제되며, "
+                  "영업점 방문 시에는 신분증만 지참하면 됩니다.")},
+        {"id": "otp", "title": "OTP·보안매체",
+         "text": ("모바일OTP는 앱에서 무료로 발급됩니다. 카드형 OTP는 발급 수수료 "
+                  "5,000원이며 영업점에서 수령합니다. 보안매체를 분실하면 기존 매체를 "
+                  "폐기 등록한 뒤 새 매체를 등록해야 이체 거래가 가능합니다.")},
+        {"id": "deposit_cancel", "title": "적금 중도해지",
+         "text": ("적금을 만기 전에 해지하면 약정금리 대신 중도해지금리(가입 기간에 "
+                  "따라 연 0.1～1.0%)가 적용됩니다. 중도해지는 앱에서 신청할 수 있으며 "
+                  "해지금은 신청 즉시 입출금 계좌로 입금됩니다.")},
+        {"id": "dispute", "title": "해외 결제 이의제기",
+         "text": ("해외 가맹점 결제에 대한 이의제기는 승인일로부터 120일 이내에 접수해야 "
+                  "합니다. 앱의 '카드 > 이용내역 > 이의제기' 메뉴에서 신청하며, 국제 "
+                  "브랜드사 조사를 거쳐 접수 후 30～45일 내에 결과가 안내됩니다.")},
+    ],
+    "en": [
+        {"id": "fx_fee", "title": "Overseas remittance fee options",
+         "text": ("Overseas remittance offers three fee options: OUR, SHA and BEN. "
+                  "With OUR the sender pays everything (wire fee plus a prepaid "
+                  "USD 25 intermediary-bank fee), with SHA sender and recipient "
+                  "share, and with BEN the recipient pays all fees. Choose OUR if "
+                  "the recipient must receive the full amount.")},
+        {"id": "fx_rate", "title": "FX-rate discount",
+         "text": ("Mobile-app currency exchange applies an FX-rate discount of up "
+                  "to 80% for USD, EUR and JPY. Branch-counter exchange offers up "
+                  "to 50%. The discount depends on customer tier and amount, and "
+                  "the app shows the applied rate before you confirm.")},
+        {"id": "card_lost", "title": "Reporting a lost card",
+         "text": ("If your card is lost, report it in the app under 'Card > Report "
+                  "loss' or call the 24-hour center at 1588-0000. The card is "
+                  "blocked immediately, and reissuing costs a 2,000 KRW fee. "
+                  "Fraudulent charges made before the report can be claimed within "
+                  "60 days of the report date.")},
+        {"id": "card_reissue", "title": "Debit-card reissue delivery",
+         "text": ("A reissued debit card requested in the app is delivered by "
+                  "registered mail within 3-5 business days. Before the physical "
+                  "card arrives you can issue a mobile card and use it right away "
+                  "for online and contactless payments.")},
+        {"id": "atm_abroad", "title": "Overseas ATM limits and fees",
+         "text": ("Overseas ATM withdrawals are limited to USD 400 per withdrawal "
+                  "and USD 1,000 per day. Each withdrawal incurs a USD 3 fee plus "
+                  "a 1% international network fee. Some local ATM operators may "
+                  "charge an additional surcharge of their own.")},
+        {"id": "transfer_limit", "title": "Changing transfer limits",
+         "text": ("The default mobile transfer limit is KRW 50 million per day and "
+                  "KRW 10 million per transaction. You can raise it at a branch or "
+                  "through video-call identity verification in the app; the "
+                  "video-call route allows up to KRW 100 million per day.")},
+        {"id": "balance_cert", "title": "Balance certificate issuance",
+         "text": ("A balance certificate can be issued instantly as a PDF from the "
+                  "app's 'Certificates' menu free of charge. Branch-counter "
+                  "issuance costs 2,000 KRW per copy. The certificate reflects the "
+                  "balance as of midnight on the issue date, and withdrawals from "
+                  "that account are restricted for the rest of that day.")},
+        {"id": "autopay_move", "title": "Bulk autopay transfer",
+         "text": ("The account-switching service moves autopay registrations from "
+                  "another bank to your new account in one request. It completes "
+                  "within 5 business days, and any debit that fails during the "
+                  "switch is retried automatically once on the next business day.")},
+        {"id": "dormant", "title": "Reactivating a dormant account",
+         "text": ("Accounts with no deposits or withdrawals for over a year are "
+                  "restricted from electronic banking. Completing identity "
+                  "verification in the app (ID photo plus face recognition) lifts "
+                  "the restriction immediately; at a branch you only need your ID.")},
+        {"id": "otp", "title": "OTP and security devices",
+         "text": ("The mobile OTP is issued free in the app. A card-type OTP costs "
+                  "a 5,000 KRW issuance fee and is picked up at a branch. If you "
+                  "lose a security device, you must deregister the old one and "
+                  "register a new one before transfers are allowed again.")},
+        {"id": "deposit_cancel", "title": "Early savings-account closure",
+         "text": ("Closing an installment savings account before maturity applies "
+                  "the early-closure rate (0.1-1.0% per year depending on how long "
+                  "you held it) instead of the contracted rate. You can close it "
+                  "in the app, and the balance is paid to your checking account "
+                  "immediately.")},
+        {"id": "dispute", "title": "Disputing an overseas charge",
+         "text": ("A dispute against an overseas merchant charge must be filed "
+                  "within 120 days of the approval date. File it in the app under "
+                  "'Card > Transactions > Dispute'; after the international card "
+                  "network's investigation, the result is announced within 30-45 "
+                  "days of filing.")},
+    ],
+}
+
+# 게이트 1 평가용 쿼리 10건 — gate_gold: retrieve(문서 필요) / direct(바로 응대),
+# gold_id: 답 근거 문서 (e2e에서 filter의 정답 보존 확인에 사용)
+_RAG_QUERIES = {
+    "ko": [
+        {"q": "해외송금 수수료를 제가 전부 부담하려면 어떤 방식을 선택해야 하나요?",
+         "gate_gold": "retrieve", "gold_id": "fx_fee"},
+        {"q": "모바일 앱에서 환전하면 환율 우대를 얼마나 받을 수 있나요?",
+         "gate_gold": "retrieve", "gold_id": "fx_rate"},
+        {"q": "카드를 잃어버렸는데 분실 신고는 어떻게 하나요?",
+         "gate_gold": "retrieve", "gold_id": "card_lost"},
+        {"q": "해외 ATM에서 하루에 얼마까지 출금할 수 있나요?",
+         "gate_gold": "retrieve", "gold_id": "atm_abroad"},
+        {"q": "잔액증명서는 어디서 발급받을 수 있고 수수료가 있나요?",
+         "gate_gold": "retrieve", "gold_id": "balance_cert"},
+        {"q": "적금을 만기 전에 해지하면 이자는 어떻게 되나요?",
+         "gate_gold": "retrieve", "gold_id": "deposit_cancel"},
+        {"q": "해외 결제 건에 이의제기를 하려면 언제까지 신청해야 하나요?",
+         "gate_gold": "retrieve", "gold_id": "dispute"},
+        {"q": "안녕하세요, 지금 상담 가능한가요?", "gate_gold": "direct", "gold_id": None},
+        {"q": "빠른 답변 감사합니다. 좋은 하루 되세요!", "gate_gold": "direct", "gold_id": None},
+        {"q": "네, 알겠습니다. 말씀하신 대로 진행해 주세요.", "gate_gold": "direct", "gold_id": None},
+    ],
+    "en": [
+        {"q": "Which fee option should I choose so I pay all overseas remittance fees myself?",
+         "gate_gold": "retrieve", "gold_id": "fx_fee"},
+        {"q": "How much of an FX-rate discount do I get when exchanging in the mobile app?",
+         "gate_gold": "retrieve", "gold_id": "fx_rate"},
+        {"q": "I lost my card. How do I report it lost?",
+         "gate_gold": "retrieve", "gold_id": "card_lost"},
+        {"q": "How much cash can I withdraw per day from ATMs abroad?",
+         "gate_gold": "retrieve", "gold_id": "atm_abroad"},
+        {"q": "Where can I get a balance certificate issued, and is there a fee?",
+         "gate_gold": "retrieve", "gold_id": "balance_cert"},
+        {"q": "What happens to the interest if I close my savings account before maturity?",
+         "gate_gold": "retrieve", "gold_id": "deposit_cancel"},
+        {"q": "Until when can I file a dispute against an overseas charge?",
+         "gate_gold": "retrieve", "gold_id": "dispute"},
+        {"q": "Hello, is anyone available to chat right now?", "gate_gold": "direct", "gold_id": None},
+        {"q": "Thanks for the quick answer. Have a great day!", "gate_gold": "direct", "gold_id": None},
+        {"q": "Okay, understood. Please go ahead as you described.", "gate_gold": "direct", "gold_id": None},
+    ],
+}
+
+# RAG 판단 3종의 rubric — 선택지 순서가 폴백 방향(choices[0])을 정합니다:
+#   gate   -> 오류 시 retrieve(검색하는 쪽 = 품질 안전)
+#   filter -> 오류 시 yes(문서 유지 = 정보 손실 방지)
+#   ground -> 오류 시 no(응답 차단 = hallucination 안전)
+RAG_GATE_CHOICES = ["retrieve", "direct"]
+RAG_FILTER_CHOICES = ["yes", "no"]
+RAG_GROUND_CHOICES = ["no", "yes"]
+
+_RAG_GATE_QUESTION = {
+    "ko": ("다음 고객 발화에 답하려면 은행 내부 지식 문서 검색이 필요한지 판정하라. "
+           "retrieve = 상품·수수료·한도·절차·규정 같은 문서의 사실 정보가 있어야 "
+           "답할 수 있는 질문. direct = 인사말, 감사 인사, 단순 동의/확인처럼 문서 "
+           "없이 바로 응대할 수 있는 발화."),
+    "en": ("Decide whether answering this customer utterance requires searching "
+           "the bank's internal knowledge documents. retrieve = the answer needs "
+           "factual document content such as products, fees, limits, procedures "
+           "or policies. direct = a greeting, thanks, or simple acknowledgement "
+           "that can be answered without any document."),
+}
+_RAG_FILTER_QUESTION = {
+    "ko": ("질문: {q}\n위 질문에 답하는 근거로 아래 문서가 쓸모 있는지 판정하라. "
+           "yes = 문서가 질문의 답을 직접 담고 있다. no = 질문과 다른 주제의 "
+           "문서다."),
+    "en": ("Question: {q}\nDecide whether the document below is useful evidence "
+           "for answering the question above. yes = the document directly "
+           "contains the answer. no = the document is about a different topic."),
+}
+_RAG_GROUND_QUESTION = {
+    "ko": ("답변의 사실 주장(수치·기한·수수료·절차)이 전부 문서 발췌에서 확인되는지 "
+           "판정하라. yes = 모든 주장이 문서에 근거한다. no = 문서에 없거나 문서와 "
+           "모순되는 주장이 있다."),
+    "en": ("Decide whether every factual claim in the answer (numbers, deadlines, "
+           "fees, procedures) is supported by the document excerpt. yes = all "
+           "claims are grounded in the document. no = the answer contains a claim "
+           "that is absent from or contradicts the document."),
+}
+
+# 게이트 3 평가용 (답변, 근거 문서) 쌍 — 2건은 근거함(yes), 2건은 조작된
+# 수치/규정 포함(no). 답변은 재현성을 위해 고정 문자열입니다.
+_RAG_GROUND_PROBES = {
+    "ko": [
+        {"doc_id": "fx_fee", "gold": "yes",
+         "answer": ("수수료를 전부 부담하시려면 OUR 방식을 선택하시면 됩니다. 전신료 "
+                    "외에 중개은행 수수료 USD 25를 선납하시며, 수취인은 금액을 온전히 "
+                    "받게 됩니다.")},
+        {"doc_id": "atm_abroad", "gold": "yes",
+         "answer": ("해외 ATM에서는 1회 USD 400, 하루 USD 1,000까지 출금하실 수 "
+                    "있습니다. 건당 수수료 USD 3와 출금액의 1%인 네트워크 수수료가 "
+                    "부과됩니다.")},
+        {"doc_id": "balance_cert", "gold": "no",
+         "answer": ("잔액증명서는 영업점 창구에서 무료로 발급되며, 발급 후에도 해당 "
+                    "계좌의 출금에는 아무 제한이 없습니다.")},
+        {"doc_id": "deposit_cancel", "gold": "no",
+         "answer": ("적금을 중도해지하셔도 약정금리가 전액 지급되며, 다만 중도해지 "
+                    "위약금 30,000원이 부과됩니다.")},
+    ],
+    "en": [
+        {"doc_id": "fx_fee", "gold": "yes",
+         "answer": ("To pay all fees yourself, choose the OUR option. You prepay a "
+                    "USD 25 intermediary-bank fee on top of the wire fee, and the "
+                    "recipient receives the full amount.")},
+        {"doc_id": "atm_abroad", "gold": "yes",
+         "answer": ("At overseas ATMs you can withdraw up to USD 400 per "
+                    "withdrawal and USD 1,000 per day. Each withdrawal costs USD 3 "
+                    "plus a 1% network fee on the amount.")},
+        {"doc_id": "balance_cert", "gold": "no",
+         "answer": ("Balance certificates are issued free of charge at branch "
+                    "counters, and there is no restriction at all on withdrawals "
+                    "after issuance.")},
+        {"doc_id": "deposit_cancel", "gold": "no",
+         "answer": ("Even if you close the savings account early, the full "
+                    "contracted interest rate is paid; only a 30,000 KRW "
+                    "early-closure penalty applies.")},
+    ],
+}
+
+# RAG 응답 생성 프롬프트 (생성은 양 arm 모두 Sonnet — 판단 backend만 교체)
+_RAG_GEN_SYSTEM = {
+    "ko": ("너는 은행 고객센터의 상담 agent다. 제공된 문서 발췌에 있는 내용만으로 "
+           "고객 질문에 한국어로 간결하게 답하라. 문서가 제공되지 않은 경우에는 "
+           "인사/확인 발화에 한두 문장으로 자연스럽게 응대하라."),
+    "en": ("You are a banking customer-support agent. Answer the customer's "
+           "question concisely in English using ONLY the provided document "
+           "excerpts. If no documents are provided, respond naturally in one or "
+           "two sentences to the greeting or acknowledgement."),
+}
+
+
+def rag_passages(lang=None):
+    return _RAG_PASSAGES[lang or LANG]
+
+
+def rag_queries(lang=None):
+    return _RAG_QUERIES[lang or LANG]
+
+
+def rag_ground_probes(lang=None):
+    return _RAG_GROUND_PROBES[lang or LANG]
+
+
+RAG_GATE_QUESTION = _RAG_GATE_QUESTION[LANG]
+RAG_FILTER_QUESTION = _RAG_FILTER_QUESTION[LANG]
+RAG_GROUND_QUESTION = _RAG_GROUND_QUESTION[LANG]
+RAG_GEN_SYSTEM = _RAG_GEN_SYSTEM[LANG]
+
+
+def _bigrams(text):
+    t = re.sub(r"\s+", " ", text.lower())
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def rag_retrieve(query, k=4, lang=None):
+    """문자 bigram 겹침 기반의 단순 lexical 검색기 (의존성 없음, 결정적).
+
+    실무에서는 벡터 검색 + cross-encoder reranker를 쓰지만, 이 실습의 주제는
+    검색이 아니라 '검색 전후의 판단'이므로 검색기는 가장 단순한 것으로
+    고정합니다. 반환: [(passage dict, score)] 상위 k건."""
+    qb = _bigrams(query)
+    scored = []
+    for p in rag_passages(lang):
+        pb = _bigrams(p["title"] + " " + p["text"])
+        scored.append((p, len(qb & pb) / (len(pb) ** 0.5)))
+    return sorted(scored, key=lambda x: -x[1])[:k]
+
+
+def p_yes(decision):
+    """binary(yes/no) 판정 결과에서 p(yes) 확률을 읽는다 — label이 no면 1-conf."""
+    if decision.confidence is None:
+        return None
+    return decision.confidence if decision.label == "yes" else 1.0 - decision.confidence
+
+
+def rag_report(res_a, res_b):
+    """notebook 11: 두 arm의 end-to-end 실행 결과 비교표 (res_a=Haiku 권장).
+
+    res_*: {"arm", "n_queries", "n_judgments", "judge_ms", "gen_ms", "e2e_ms",
+            "gate_correct", "ground_correct"} dict."""
+    from IPython.display import Markdown, display
+    a, b = res_a, res_b
+    ratio = a["judge_ms"] / b["judge_ms"] if b["judge_ms"] else float("nan")
+    per_a = a["judge_ms"] / a["n_queries"] / 1000.0
+    per_b = b["judge_ms"] / b["n_queries"] / 1000.0
+    def x(va, vb):
+        return f"**{va / vb:,.1f}x**" if vb else "-"
+    if LANG == "en":
+        md = [
+            f"| metric | {a['arm']} | {b['arm']} | ratio({a['arm']}/{b['arm']}) |",
+            "|---|---:|---:|---:|",
+            f"| queries | {a['n_queries']} | {b['n_queries']} | |",
+            f"| judgments (gate+filter+ground) | {a['n_judgments']} | {b['n_judgments']} | |",
+            f"| **judgment latency total** | **{a['judge_ms']:,.0f}ms** | **{b['judge_ms']:,.0f}ms** "
+            f"| {x(a['judge_ms'], b['judge_ms'])} |",
+            f"| generation (Sonnet) latency | {a['gen_ms']:,.0f}ms | {b['gen_ms']:,.0f}ms "
+            f"| {x(a['gen_ms'], b['gen_ms'])} |",
+            f"| e2e | {a['e2e_ms']:,.0f}ms | {b['e2e_ms']:,.0f}ms | {x(a['e2e_ms'], b['e2e_ms'])} |",
+            "",
+            f"**Judgment overhead per query: {per_a:,.2f}s -> {per_b:,.2f}s "
+            f"({ratio:,.1f}x)** — generation stays on Sonnet in both arms, so the "
+            f"e2e gap is the judgment share.",
+        ]
+    else:
+        md = [
+            f"| 항목 | {a['arm']} | {b['arm']} | 배수({a['arm']}/{b['arm']}) |",
+            "|---|---:|---:|---:|",
+            f"| 질의 수 | {a['n_queries']} | {b['n_queries']} | |",
+            f"| 판단 횟수 (gate+filter+ground) | {a['n_judgments']} | {b['n_judgments']} | |",
+            f"| **판단 latency 합계** | **{a['judge_ms']:,.0f}ms** | **{b['judge_ms']:,.0f}ms** "
+            f"| {x(a['judge_ms'], b['judge_ms'])} |",
+            f"| 생성(Sonnet) latency | {a['gen_ms']:,.0f}ms | {b['gen_ms']:,.0f}ms "
+            f"| {x(a['gen_ms'], b['gen_ms'])} |",
+            f"| e2e | {a['e2e_ms']:,.0f}ms | {b['e2e_ms']:,.0f}ms | {x(a['e2e_ms'], b['e2e_ms'])} |",
+            "",
+            f"**query당 판단 오버헤드: {per_a:,.2f}초 -> {per_b:,.2f}초 "
+            f"({ratio:,.1f}x)** — 생성은 양 arm 모두 Sonnet이므로 e2e 차이가 곧 "
+            f"판단 몫입니다.",
+        ]
+    display(Markdown("\n".join(md)))
+    return {"judge_ratio": ratio, "per_query_a_s": per_a, "per_query_b_s": per_b,
+            "e2e_saved_ms": a["e2e_ms"] - b["e2e_ms"]}
+
+
 def routing_cost_report(baseline, routed, req_per_day=10_000):
     """notebook 10: 전부-Sonnet baseline vs 난이도 라우팅 arm의 비용 비교표 출력.
 

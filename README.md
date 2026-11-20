@@ -18,6 +18,7 @@
 | | `[EN]_08_laya` / `[KR]_08...` | Laya — open-source multilingual System 1 engine (322M), native `Router` + 20-line adapter |
 | `50_serving_and_cost/` | `[EN]_09_unified_serving` / `[KR]_09...` | One SGLang server, two reasoning modes: free-form generation (`/v1/chat/completions`) + decisions (`/v1/systemone`); hybrid vs fully self-hosted arm / 한 서버로 일반 생성 + 판단, hybrid vs fully self-hosted 비교 |
 | | `[EN]_10_cost_routing` / `[KR]_10...` | Difficulty routing: decision layer routes simple questions to self-hosted Qwen, complex to Sonnet — measured token-cost savings / 난이도 라우팅으로 frontier 토큰 비용 절감 실측 |
+| `60_rag_pipeline/` | `[EN]_11_rag_pipeline` / `[KR]_11...` | The three hidden judgments in RAG (retrieval gate / chunk filter / groundedness, cf. Adaptive-RAG / CRAG / Self-RAG) on Haiku vs the decision model — measured per-query judgment overhead drop / RAG의 판단 3곳(검색 필요성·문서 필터·근거 검증)을 교체해 query당 판단 오버헤드 단축 실측 |
 
 Scenario notebooks follow the same shape: show the scenario's path on the full graph -> run with Haiku (STEP-by-STEP output) -> run with SGLang -> markdown comparison table. / 시나리오 노트북 공통 구성: 전체 그래프에서 경로 표시 -> Haiku 실행 -> SGLang 실행 -> 비교표.
 
