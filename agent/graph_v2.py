@@ -73,8 +73,13 @@ def _dec_event(node, decision_id, dr, backend, forced=None):
 
 
 def _llm_event(node, lr, backend):
-    return {"node": node, "kind": "llm", "backend": backend, "latency_ms": lr.latency_ms,
-            "usage": lr.usage, "cost_usd": lr.cost_usd}
+    ev = {"node": node, "kind": "llm", "backend": backend, "latency_ms": lr.latency_ms,
+          "usage": lr.usage, "cost_usd": lr.cost_usd}
+    if getattr(lr, "first_token_at", None) is not None:
+        ev["streamed"] = True
+        ev["first_token_ms"] = lr.first_token_ms
+        ev["first_token_at"] = lr.first_token_at
+    return ev
 
 
 def _tool_event(node, t0):
@@ -216,7 +221,16 @@ def build_graph_v2(decision, llm):
             parts.append(f"Tool result:\n{json.dumps(state['tool_result'], ensure_ascii=False)}")
         if state.get("kyc_result") is not None:
             parts.append(f"KYC result:\n{json.dumps(state['kyc_result'], ensure_ascii=False)}")
-        lr = llm.generate(system=RESPOND_SYSTEM, user="\n\n".join(parts), max_tokens=400)
+        # the final reply streams live: perceived latency = time to the FIRST
+        # token, which is dominated by how fast the decisions upstream finished
+        hdr = ("--- final reply (streaming) ---" if state.get("lang") == "en"
+               else "--- 최종 응답 (streaming) ---")
+        print(f"\n      {hdr}\n      ", end="", flush=True)
+        lr = llm.generate(system=RESPOND_SYSTEM, user="\n\n".join(parts), max_tokens=400,
+                          stream=True,
+                          on_text=lambda t: print(t.replace("\n", "\n      "),
+                                                  end="", flush=True))
+        print(flush=True)
         return {"final_response": lr.text, "trace": [_llm_event("respond", lr, llm.name)]}
 
     g = StateGraph(AgentStateV2)

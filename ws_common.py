@@ -3,8 +3,9 @@
 - make_clients()/make_graphs(): Bedrock/SGLang 클라이언트와 두 arm의 v2 graph 생성
 - run_verbose(): graph.stream(stream_mode="updates")로 노드 실행을 실시간 수신,
   "STEP n" 형식으로 각 노드의 결정(label/confidence/latency)·생성 텍스트·tool 결과를
-  출력하고 수행시간 집계를 반환
-- compare(): 두 arm 실행 결과의 수행시간 비교표(markdown) 출력
+  출력하고 수행시간 집계를 반환. 최종 응답(respond)은 token streaming으로 출력되며
+  "최종 응답 시작까지(첫 token)" 시간을 함께 집계
+- compare(): 두 arm 실행 결과의 수행시간 비교표(markdown) 출력 (첫 token 행 포함)
 - vlm_sglang()/vlm_haiku(): 이미지 판단 1회 호출 (notebook 05)
 
 언어: DMWS_LANG 환경변수 ('ko' 기본 | 'en') — import 전에 설정해야 합니다.
@@ -186,11 +187,13 @@ NODE_DESC = _NODE_DESC[LANG]
 _UI = {
     "ko": {
         "customer": "고객", "agent": "상담 agent",
-        "decide": "판정", "gen": "생성(Sonnet 4.5)", "gen_prefix": "생성",
+        "decide": "판정", "gen": "생성(Sonnet 5.5)", "gen_prefix": "생성",
         "tool": "tool 실행",
         "auto": "tool 자동 선택(남은 후보 1개)",
         "summary": "요약(첫 줄)", "final": "--- 최종 응답 ---",
         "totals": ">>> [{arm}] 결정 {n}회 합계 {dec:,.0f}ms | 생성 {llm:,.0f}ms | e2e {e2e:,.0f}ms",
+        "first_line": ">>> [{arm}] 최종 응답 시작까지 {ms:,.0f}ms (streaming 첫 token 기준)",
+        "h_first": "**최종 응답 시작까지 (첫 token)**",
         "h_metric": "지표", "h_ratio": "배수", "h_ndec": "결정 횟수",
         "h_decsum": "**결정 latency 합계**", "h_llm": "생성(LLM) latency",
         "speedup": "**결정 계층 속도 차이: {r:,.1f}x** (e2e 단축 {d:,.0f}ms)",
@@ -202,11 +205,13 @@ _UI = {
     },
     "en": {
         "customer": "customer", "agent": "support agent",
-        "decide": "decision", "gen": "generate (Sonnet 4.5)",
+        "decide": "decision", "gen": "generate (Sonnet 5.5)",
         "gen_prefix": "generate", "tool": "tool run",
         "auto": "tool auto-selected (single remaining option)",
         "summary": "summary (first line)", "final": "--- final reply ---",
         "totals": ">>> [{arm}] {n} decisions, total {dec:,.0f}ms | generation {llm:,.0f}ms | e2e {e2e:,.0f}ms",
+        "first_line": ">>> [{arm}] time to final reply: {ms:,.0f}ms (first streamed token)",
+        "h_first": "**time to final reply (first token)**",
         "h_metric": "metric", "h_ratio": "ratio", "h_ndec": "decisions",
         "h_decsum": "**decision latency total**", "h_llm": "generation (LLM) latency",
         "speedup": "**decision-layer speedup: {r:,.1f}x** (e2e saved {d:,.0f}ms)",
@@ -223,7 +228,8 @@ UI = _UI[LANG]
 def make_clients():
     from anthropic import AnthropicBedrock
     client = AnthropicBedrock(aws_region="us-west-2", max_retries=8)
-    llm = BedrockLLM(client, BEDROCK_MODEL_IDS["sonnet-4-5"], PRICING["sonnet-4-5"])
+    llm = BedrockLLM(client, BEDROCK_MODEL_IDS["sonnet-5-5"], PRICING["sonnet-5-5"],
+                     thinking={"type": "between_tools"})   # short replies: thinking off
     return client, llm
 
 
@@ -231,8 +237,8 @@ def make_graphs():
     client, llm = make_clients()
     return {
         "Haiku": build_graph_v2(
-            HaikuDecision(client, BEDROCK_MODEL_IDS["haiku-4-5"],
-                          PRICING["haiku-4-5"]), llm),
+            HaikuDecision(client, BEDROCK_MODEL_IDS["haiku-5-5"],
+                          PRICING["haiku-5-5"]), llm),
         "SGLang": build_graph_v2(SGLangDecision(model=SGLANG_MODEL), llm),
     }, client
 
@@ -251,7 +257,7 @@ def _print_event(ev):
         print(f"      {UI['decide']}[{ev.get('decision','?').upper()}] -> {ev['label']}"
               f"   ({ev['latency_ms']:,.0f}ms{conf})")
     elif kind == "llm":
-        backend = ev.get("backend") or "Sonnet 4.5"
+        backend = ev.get("backend") or "Sonnet 5.5"
         print(f"      {UI['gen_prefix']}({backend})   ({ev['latency_ms']:,.0f}ms)")
     elif kind == "tool":
         print(f"      {UI['tool']}: {ev['node'].replace('tool:', '')}"
@@ -275,8 +281,11 @@ def run_verbose(graph, question, script, arm_name):
             delta = delta or {}
             step += 1
             print(f"\nSTEP {step} ▶ {node} — {NODE_DESC.get(node, '')}")
+            streamed_final = False
             for ev in delta.get("trace", []):
                 events.append(ev)
+                if ev.get("streamed") and ev.get("node") == "respond":
+                    streamed_final = True
                 _print_event(ev)
             for turn in delta.get("dialogue", []):
                 who = UI["agent"] if turn["role"] == "agent" else UI["customer"]
@@ -284,23 +293,28 @@ def run_verbose(graph, question, script, arm_name):
             if delta.get("specialist_summary"):
                 head = delta["specialist_summary"].strip().splitlines()[0]
                 print(f"      {UI['summary']}: {head[:80]}")
-            if delta.get("final_response"):
+            if delta.get("final_response") and not streamed_final:
                 print(f"      {UI['final']}\n      "
                       + delta["final_response"].strip().replace("\n", "\n      "))
     e2e = (time.perf_counter() - t0) * 1000.0
     dec = [e for e in events if e["kind"] == "decision"]
+    first_at = next((e["first_token_at"] for e in events
+                     if e.get("node") == "respond" and e.get("first_token_at")), None)
     res = {
         "arm": arm_name,
         "n_decisions": len(dec),
         "decision_ms": sum(e["latency_ms"] for e in dec),
         "llm_ms": sum(e["latency_ms"] for e in events if e["kind"] == "llm"),
         "e2e_ms": e2e,
+        "first_reply_ms": round((first_at - t0) * 1000.0, 1) if first_at else None,
         "decisions": [(e["node"], e.get("decision"), e["label"], e["latency_ms"])
                       for e in dec],
     }
     print("\n" + UI["totals"].format(arm=arm_name, n=res["n_decisions"],
                                      dec=res["decision_ms"], llm=res["llm_ms"],
                                      e2e=res["e2e_ms"]))
+    if res["first_reply_ms"]:
+        print(UI["first_line"].format(arm=arm_name, ms=res["first_reply_ms"]))
     return res
 
 
@@ -316,6 +330,9 @@ def compare(res_a, res_b):
           f"| {UI['h_ndec']} | {a['n_decisions']} | {b['n_decisions']} | |",
           f"| {UI['h_decsum']} | **{a['decision_ms']:,.0f}ms** | **{b['decision_ms']:,.0f}ms** "
           f"| {x(a['decision_ms'], b['decision_ms'])} |",
+          *([f"| {UI['h_first']} | **{a['first_reply_ms']:,.0f}ms** | **{b['first_reply_ms']:,.0f}ms** "
+             f"| {x(a['first_reply_ms'], b['first_reply_ms'])} |"]
+            if a.get('first_reply_ms') and b.get('first_reply_ms') else []),
           f"| {UI['h_llm']} | {a['llm_ms']:,.0f}ms | {b['llm_ms']:,.0f}ms "
           f"| {x(a['llm_ms'], b['llm_ms'])} |",
           f"| e2e | {a['e2e_ms']:,.0f}ms | {b['e2e_ms']:,.0f}ms "
@@ -599,8 +616,9 @@ def make_vlm_haiku(client):
                   {"type": "text", "text": VLM_PROMPT.format(
                       q=q, labels="\n".join(f"- {l}" for l in labels))}]
         t0 = time.perf_counter()
-        resp = client.messages.create(model=BEDROCK_MODEL_IDS["haiku-4-5"],
+        resp = client.messages.create(model=BEDROCK_MODEL_IDS["haiku-5-5"],
                                       max_tokens=64,
+                                      thinking={"type": "disabled"},  # label-only answer
                                       messages=[{"role": "user", "content": blocks}])
         ms = (time.perf_counter() - t0) * 1000.0
         return _parse(resp.content[0].text if resp.content else "", set(labels)), ms

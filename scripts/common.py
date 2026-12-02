@@ -18,24 +18,27 @@ RAW_DIR = PROJECT_ROOT / "results" / "raw"
 SUMMARY_DIR = PROJECT_ROOT / "results" / "summary"
 
 # ---------------------------------------------------------------------------
-# Pricing (USD). Verified 2026-09-28 against
+# Pricing (USD). Verified 2026-12-02 against
 # https://platform.claude.com/docs/en/about-claude/pricing (Anthropic list):
-#   Haiku 4.5 = $1 / $5 per MTok, Sonnet 4.5 = $3 / $15 per MTok.
-# Bedrock is partner-priced (https://aws.amazon.com/bedrock/pricing/); for
-# Claude 4.5+ Bedrock global endpoints use this base structure and regional
-# endpoints add a 10% premium. We use us. cross-region inference profiles;
-# the report flags the potential +10% as a sensitivity note.
+#   Haiku 5.5 = $0.10 / $0.50 per MTok (prompts <= 100K tokens; all workshop
+#   prompts are far below that tier boundary),
+#   Sonnet 5.5 = $2 / $10 per MTok.
+# Bedrock is partner-priced (https://aws.amazon.com/bedrock/pricing/); regional
+# endpoints can add a premium over global. We use us. cross-region inference
+# profiles; the report flags the potential premium as a sensitivity note.
 # ---------------------------------------------------------------------------
 PRICING = {
-    # per 1M tokens (input, output)
-    "haiku-4-5": {"input_per_mtok": 1.00, "output_per_mtok": 5.00},
-    "sonnet-4-5": {"input_per_mtok": 3.00, "output_per_mtok": 15.00},
+    # per 1M tokens (input, output). Anthropic list prices; Bedrock is
+    # partner-priced (may add a regional premium) - treat as sensitivity note.
+    "haiku-5-5": {"input_per_mtok": 0.10, "output_per_mtok": 0.50},
+    "sonnet-5-5": {"input_per_mtok": 2.00, "output_per_mtok": 10.00},
     # Jev list price (vendor-published, for comparison only): input only, output free
     "jev": {"input_per_mtok": 0.042, "output_per_mtok": 0.0},
     # EC2 on-demand hourly, us-west-2 (verified in Phase 0)
     "ec2": {
         "g6.xlarge": 0.8048,      # 1x L4 24GB
         "c7i.2xlarge": 0.3570,    # CPU-only floor scenario
+        "c7i.4xlarge": 0.7140,    # strands-decider E4B v2 CPU serving (bf16)
         "p5.48xlarge": 98.32,     # 8x H100 (upper-bound scenario, per-GPU = /8)
     },
     # SageMaker notebook-instance on-demand hourly, us-east-1
@@ -46,10 +49,13 @@ PRICING = {
 }
 
 BEDROCK_MODEL_IDS = {
-    # Verified by 00_preflight.sh 2026-09-28: on-demand requires the us.
-    # cross-region inference profile form (dated IDs are rejected).
-    "haiku-4-5": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-    "sonnet-4-5": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    # Current-generation Claude models via us. cross-region inference profiles
+    # (verified 2026-12-02; 5.5 profile IDs carry no date suffix). Keep these on
+    # the ACTIVE generation: Bedrock marks older models Legacy, and accounts
+    # without recent usage of a legacy model (e.g. fresh Workshop Studio event
+    # accounts) get a 404 "Model is marked by provider as Legacy" on invocation.
+    "haiku-5-5": "us.anthropic.claude-haiku-5-5",
+    "sonnet-5-5": "us.anthropic.claude-sonnet-5-5",
 }
 
 BEDROCK_SPEND_HARD_STOP_USD = 15.0

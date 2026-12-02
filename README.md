@@ -1,8 +1,8 @@
 # Workshop: Decision Layer for a Financial Support Agent / 금융 상담 Agent의 Decision Layer 실습
 
-**EN** — Build a Korean banking-support agent with LangGraph, then swap its decision layer across several backends and measure speed, cost and quality. Notebooks come in two languages with a filename prefix: **`[EN]_`** (English) and **`[KR]_`** (Korean). Each notebook also ships an executed reference copy `*_solution.ipynb`. An SGLang server (:8001, Qwen3-VL-8B) must be running; `[EN]_07`/`[KR]_07` additionally use strands-decider on :8002. In the hosted workshop SGLang runs on the notebook instance itself (ml.g5.2xlarge GPU) and strands-decider on a dedicated CPU EC2 (c7i.2xlarge) — see `setup/`. `[EN]_` notebooks use English customer utterances end-to-end; `[KR]_` notebooks use Korean. The Korean-capability demonstration lives in the [KR] track and the 160-conversation Korean bench (see Measured results).
+**EN** — Build a Korean banking-support agent with LangGraph, then swap its decision layer across several backends and measure speed, cost and quality. Notebooks come in two languages with a filename prefix: **`[EN]_`** (English) and **`[KR]_`** (Korean). Each notebook also ships an executed reference copy `*_solution.ipynb`. An SGLang server (:8001, Qwen3-VL-8B) must be running; `[EN]_07`/`[KR]_07` additionally use strands-decider on :8002. In the hosted workshop SGLang runs on the notebook instance itself (ml.g5.2xlarge GPU) and strands-decider on a dedicated CPU EC2 (c7i.4xlarge) — see `setup/`. `[EN]_` notebooks use English customer utterances end-to-end; `[KR]_` notebooks use Korean. The Korean-capability demonstration lives in the [KR] track and the 160-conversation Korean bench (see Measured results).
 
-**KR** — 한국어 금융 상담 agent를 LangGraph로 직접 조립하고, 판단(decision) 계층을 여러 backend로 바꿔가며 속도·비용·품질을 실측하는 실습입니다. 노트북은 파일명 prefix로 두 언어를 제공합니다: **`[KR]_`**(한국어), **`[EN]_`**(영어). 각 노트북에는 실행 완료본 `*_solution.ipynb`가 함께 있습니다. SGLang 서버(:8001, Qwen3-VL-8B)가 떠 있어야 하며, 07은 strands-decider(:8002)도 사용합니다. 호스팅 workshop에서는 SGLang이 노트북 인스턴스(ml.g5.2xlarge)의 GPU에서 직접 돌고, strands-decider는 전용 CPU EC2(c7i.2xlarge)에서 서빙됩니다 (`setup/` 참조). `[EN]_` 노트북은 고객 발화까지 영어, `[KR]_` 노트북은 한국어입니다 — 한국어 능력 검증은 [KR] 트랙과 한국어 160건 bench가 담당합니다.
+**KR** — 한국어 금융 상담 agent를 LangGraph로 직접 조립하고, 판단(decision) 계층을 여러 backend로 바꿔가며 속도·비용·품질을 실측하는 실습입니다. 노트북은 파일명 prefix로 두 언어를 제공합니다: **`[KR]_`**(한국어), **`[EN]_`**(영어). 각 노트북에는 실행 완료본 `*_solution.ipynb`가 함께 있습니다. SGLang 서버(:8001, Qwen3-VL-8B)가 떠 있어야 하며, 07은 strands-decider(:8002)도 사용합니다. 호스팅 workshop에서는 SGLang이 노트북 인스턴스(ml.g5.2xlarge)의 GPU에서 직접 돌고, strands-decider는 전용 CPU EC2(c7i.4xlarge)에서 서빙됩니다 (`setup/` 참조). `[EN]_` 노트북은 고객 발화까지 영어, `[KR]_` 노트북은 한국어입니다 — 한국어 능력 검증은 [KR] 트랙과 한국어 160건 bench가 담당합니다.
 
 ## Contents / 대목차
 
@@ -14,7 +14,7 @@
 | | `[EN]_04_scenario3_risk_kyc` / `[KR]_04...` | Fraud flag -> KYC sub-flow + guardrail over-blocking on both backends / 이상거래 flag -> KYC + guardrail 과차단 체험 |
 | `30_image_scenarios/` | `[EN]_05_scenario4_image` / `[KR]_05...` | The model reads approval-alert / phishing-SMS screenshots (EN uses `[EN]_*.png` fixtures, KR uses `[KR]_*.png`) / 스크린샷 판독 |
 | `40_other_deciders/` | `[EN]_06_bedrock_intelligent_routing` / `[KR]_06...` | Bedrock Intelligent Prompt Routing (Nova live lab, custom router, $1/1,000 req) |
-| | `[EN]_07_strands_decider` / `[KR]_07...` | Strands team's dedicated 2B decision model (:8002, same `/v1/systemone` wire format) |
+| | `[EN]_07_strands_decider` / `[KR]_07...` | Strands team's dedicated decision model v2 E4B (:8002, same `/v1/systemone` wire format) |
 | | `[EN]_08_laya` / `[KR]_08...` | Laya — open-source multilingual System 1 engine (322M), native `Router` + 20-line adapter |
 | `50_serving_and_cost/` | `[EN]_09_unified_serving` / `[KR]_09...` | One SGLang server, two reasoning modes: free-form generation (`/v1/chat/completions`) + decisions (`/v1/systemone`); hybrid vs fully self-hosted arm / 한 서버로 일반 생성 + 판단, hybrid vs fully self-hosted 비교 |
 | | `[EN]_10_cost_routing` / `[KR]_10...` | Difficulty routing: decision layer routes simple questions to self-hosted Qwen, complex to Sonnet — measured token-cost savings / 난이도 라우팅으로 frontier 토큰 비용 절감 실측 |
@@ -27,7 +27,7 @@ Scenario notebooks follow the same shape: show the scenario's path on the full g
 ## Measured results / 핵심 실측
 
 **Korean decision quality** (160 conversations, D1/D2, the companion decider-quality bench (source project)):
-SGLang Qwen3-VL-8B **0.913/0.629** > strands-decider 2B 0.613/0.500 > Laya multilingual 0.419/0.357 — model capacity dominated the quality ceiling over language specialization; small dedicated models presume fine-tuning (Laya official: 0.362 -> 0.766 tuned). Image decisions: Qwen3-VL only. / 언어 특화보다 **모델 용량이 품질 상한을 지배**, 소형 전용 모델은 fine-tuning 전제. 이미지 판단은 Qwen3-VL만 가능.
+strands-decider E4B v2 **0.969/0.650** > SGLang Qwen3-VL-8B 0.913/0.629 > Laya multilingual 0.419/0.357 — with decider v2 (token readout + prefix-bidirectional attention, 17.5M training examples) a decision-specialized 4B-class model overtakes a general 8B VLM on text decisions; the latency trade-off is serving hardware (E4B v2: ~81ms p50 on GPU, seconds-per-decision on CPU). Image decisions: Qwen3-VL only. / decider v2에서는 **판단 특화 학습이 원시 모델 용량을 추월** (E4B v2가 8B VLM을 D1/D2 모두 상회). latency는 서빙 하드웨어의 trade-off. 이미지 판단은 Qwen3-VL만 가능.
 
 ## Kernel dependencies / 커널 의존성
 

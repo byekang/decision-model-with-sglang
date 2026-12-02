@@ -1,4 +1,4 @@
-"""Decision backends: Haiku 4.5 via Bedrock (Arm A) and SGLang /v1/systemone (Arm B).
+"""Decision backends: Haiku 5.5 via Bedrock (Arm A) and SGLang /v1/systemone (Arm B).
 
 Both receive the same question text and label set. Invalid outputs fall back to a
 per-decision default so the graph always proceeds; invalid rate is a reported metric.
@@ -31,7 +31,7 @@ def _fallback(decision_id: str, choices: list[str]) -> str:
 
 
 class HaikuDecision:
-    name = "haiku-4-5"
+    name = "haiku-5-5"
 
     def __init__(self, client, model_id: str, price: dict):
         self.client = client
@@ -45,6 +45,7 @@ class HaikuDecision:
         t0 = time.perf_counter()
         resp = self.client.messages.create(
             model=self.model_id, max_tokens=64,
+            thinking={"type": "disabled"},   # label-only answer: no reasoning tokens
             system=HAIKU_DECISION_SYSTEM,
             messages=[{"role": "user", "content": user}],
         )
@@ -72,11 +73,13 @@ class SGLangDecision:
     name = "sglang-qwen3-vl-8b"
 
     def __init__(self, model: str = "Qwen/Qwen3-VL-8B-Instruct", port: int = 8001,
-                 host: str | None = None):
+                 host: str | None = None, name: str | None = None):
         # host 우선순위: 인자 > (8002는 STRANDS_HOST 우선) > SGLANG_HOST > localhost
         # (workshop에서는 SGLang과 strands-decider가 각각 다른 EC2에서 서빙될 수 있음)
         import os
         self.model = model
+        if name:  # display label (e.g. "strands-decider-e4b-v2" when port=8002)
+            self.name = name
         if host is None and port == 8002:
             host = os.environ.get("STRANDS_HOST")
         host = host or os.environ.get("SGLANG_HOST", "localhost")
